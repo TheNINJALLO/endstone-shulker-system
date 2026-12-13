@@ -110,18 +110,27 @@ class TebexPoller:
 
         # 3. Process online commands for online players
         players = queue_data.get("players", [])
+        online_identifiers = set()
+        try:
+            for player in self.plugin.get_online_player_snapshot():
+                online_identifiers.update(
+                    str(value).lower()
+                    for value in (player.get("name"), player.get("uuid"), player.get("xuid"))
+                    if value
+                )
+        except Exception as e:
+            self.logger.error(f"Could not read online players on the server thread: {e}")
+
         for p in players:
             player_name = p.get("name")
             player_id = p.get("id")
             player_uuid = p.get("uuid")
-            
-            # Check if player is currently online in the game server
-            online_player = self.plugin.server.get_player(player_name)
-            if not online_player and player_uuid:
-                # Also check by uuid/xuid
-                online_player = self.plugin.server.get_player(player_uuid)
-                
-            if online_player:
+
+            if any(
+                str(value).lower() in online_identifiers
+                for value in (player_name, player_uuid)
+                if value
+            ):
                 self.logger.info(f"Player {player_name} is online. Fetching pending Tebex commands...")
                 online_commands = self._make_request(f"/queue/online-commands/{player_id}")
                 if online_commands and "commands" in online_commands:

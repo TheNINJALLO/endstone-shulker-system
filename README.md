@@ -1,6 +1,4 @@
-[Download compatibility release v0.1.19](https://github.com/TheNINJALLO/endstone-shulker-system/releases/tag/v0.1.19).
-
-> Compatibility release **0.1.19** targets **Endstone 0.11.16 / BDS 1.26.65.1**, protocol **2225**, Python **3.11+**. This release contains the SDK compatibility update; existing local feature drafts are retained separately.
+> Compatibility build **0.2.2** targets **Endstone 0.11.17 / BDS 1.26.70.3**, protocol **2259**. Use the matching **BlockData 0.6.11**, **Enchantment 1.1.9** and **WorldChunks 0.3.6** bundles where applicable. API level remains **0.11**. Preserve configuration and player data; historical validation below refers to its original builds.
 
 <!-- endstone-professional-header:start -->
 <p align="center">
@@ -13,9 +11,9 @@
 </p>
 
 <p align="center">
-  <img alt="Endstone 0.11.14" src="https://img.shields.io/badge/Endstone-0.11.14-52b7a8?style=flat-square">
+  <img alt="Endstone 0.11.17" src="https://img.shields.io/badge/Endstone-0.11.17-52b7a8?style=flat-square">
   <img alt="API 0.11" src="https://img.shields.io/badge/API-0.11-63b8ff?style=flat-square">
-  <img alt="BDS 1.26.52.3" src="https://img.shields.io/badge/BDS-1.26.52.3-8b7dff?style=flat-square">
+  <img alt="BDS 1.26.65.1" src="https://img.shields.io/badge/BDS-1.26.65.1-8b7dff?style=flat-square">
   <img alt="Python >=3.11" src="https://img.shields.io/badge/Python-%3E=3.11-3776AB?style=flat-square&amp;logo=python&amp;logoColor=white">
 </p>
 
@@ -37,15 +35,16 @@ Shulker Studios management platform. This release is aligned with Endstone 0.11.
 
 ## What it does
 
-- Scans addon content, manages deployment, and serves a Shulker Studios administration dashboard.
-- Schedules and delivers player rewards through Script Events with persistent delivery tracking.
+- Scans server content packs and serves a Shulker Studios administration dashboard.
+- Authors all 27 shulker slots through the native BlockData service, verifies the result, and delivers the resulting item without a helper behavior pack.
+- Schedules and queues player rewards with atomic, persistent delivery tracking.
 - Polls Tebex for purchases and turns approved packages into in-game deliveries.
 
 ## How to use
 
-1. Start once, then review addon deployment targets, world selection, dashboard port, and development/production mode.
+1. Install a BlockData build that matches Endstone `0.11.14` and BDS `1.26.52.3`, then install Shulker Studios and restart the server.
 2. Store the Tebex secret only in the local runtime configuration and restrict dashboard port `9020` (or your configured port) at the firewall/reverse proxy.
-3. Use the dashboard to scan/deploy content and test a delivery with a staging package.
+3. Use the dashboard to scan content and test a delivery with a staging package.
 4. Configure Tebex to execute `/shulkertebex <player> <package_name>` through the server console only.
 
 ## Commands and permissions
@@ -62,17 +61,18 @@ Shulker Studios management platform. This release is aligned with Endstone 0.11.
 | Endstone API | `0.11` |
 | Bedrock Dedicated Server | `1.26.52.3` |
 | Python | `>=3.11` |
-| Plugin release | `v0.1.18` |
+| BlockData | Exact adapter with `block_entity_nbt`, `item_user_nbt`, and `inventory` capabilities |
+| Plugin release | `v0.2.0` |
 
 ## Install
 
-Download the wheel from the matching GitHub release:
+Install the matching [BlockData API](https://github.com/TheNINJALLO/endstone-blockdata-api) wheel first. Then download the Shulker Studios wheel:
 
 ```bash
-gh release download v0.1.18 --repo TheNINJALLO/endstone-shulker-system --pattern "*.whl"
+gh release download v0.2.0 --repo TheNINJALLO/endstone-shulker-system --pattern "*.whl"
 ```
 
-Copy the downloaded wheel into the server's `plugins/` directory, remove any older wheel for the same plugin, and restart Endstone.
+Copy both wheels into the server's `plugins/` directory, remove older wheels for either plugin, and restart Endstone. Shulker Studios declares `blockdata_api` as a hard dependency and will not enable before it.
 
 > [!IMPORTANT]
 > Use Endstone `0.11.14` with BDS `1.26.52.3`. Back up worlds and plugin data before upgrading a production server.

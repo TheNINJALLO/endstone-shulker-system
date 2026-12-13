@@ -4,6 +4,7 @@ import json
 import hashlib
 import binascii
 import datetime
+from contextlib import contextmanager
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 
@@ -12,10 +13,17 @@ class DatabaseManager:
         self.db_path = db_path
         self._init_db()
 
+    @contextmanager
     def _get_conn(self):
         conn = sqlite3.connect(str(self.db_path))
         conn.row_factory = sqlite3.Row
-        return conn
+        try:
+            yield conn
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
 
     def _init_db(self):
         # Create directories if they don't exist
@@ -177,7 +185,11 @@ class DatabaseManager:
         with self._get_conn() as conn:
             row = conn.execute("SELECT count(*) as count FROM users").fetchone()
             if row['count'] == 0:
-                self.create_user("admin", "admin1234", "Owner")
+                conn.execute(
+                    "INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
+                    ("admin", self.hash_password("admin1234"), "Owner")
+                )
+                conn.commit()
 
     def get_user(self, username: str) -> Optional[Dict[str, Any]]:
         with self._get_conn() as conn:
@@ -303,12 +315,20 @@ class DatabaseManager:
 
     # --- Deliveries Operations ---
     def create_delivery(self, player_name: str, template_name: Optional[str], shulker_type: str, slots_data: List[Dict[str, Any]], method: str, scheduled_time: Optional[str] = None) -> int:
-        status = "SCHEDULED" if scheduled_time else "PENDING"
+        normalized_time = None
+        if scheduled_time:
+            parsed_time = datetime.datetime.fromisoformat(
+                str(scheduled_time).strip().replace("Z", "+00:00")
+            )
+            if parsed_time.tzinfo is not None:
+                parsed_time = parsed_time.astimezone().replace(tzinfo=None)
+            normalized_time = parsed_time.strftime("%Y-%m-%d %H:%M:%S")
+        status = "SCHEDULED" if normalized_time else "PENDING"
         with self._get_conn() as conn:
             cursor = conn.execute(
                 "INSERT INTO deliveries (player_name, template_name, shulker_type, slots_data, status, delivery_method, scheduled_time) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (player_name, template_name, shulker_type, json.dumps(slots_data), status, method, scheduled_time)
+                (player_name, template_name, shulker_type, json.dumps(slots_data), status, method, normalized_time)
             )
             conn.commit()
             return cursor.lastrowid
@@ -321,6 +341,28 @@ class DatabaseManager:
                 (status, error_message, delivered_at, delivery_id)
             )
             conn.commit()
+
+    def claim_delivery(self, delivery_id: int) -> bool:
+        """Atomically claim a queued delivery before its asynchronous stages run."""
+        with self._get_conn() as conn:
+            cursor = conn.execute(
+                "UPDATE deliveries SET status = 'PROCESSING', error_message = NULL, delivered_at = NULL "
+                "WHERE id = ? AND status IN ('PENDING', 'SCHEDULED')",
+                (delivery_id,)
+            )
+            conn.commit()
+            return cursor.rowcount == 1
+
+    def requeue_processing_deliveries(self) -> int:
+        """Recover jobs interrupted by a server stop during native delivery."""
+        with self._get_conn() as conn:
+            cursor = conn.execute(
+                "UPDATE deliveries SET status = 'PENDING', "
+                "error_message = 'Recovered after an interrupted BlockData delivery.' "
+                "WHERE status = 'PROCESSING'"
+            )
+            conn.commit()
+            return cursor.rowcount
 
     def get_pending_deliveries(self) -> List[Dict[str, Any]]:
         with self._get_conn() as conn:

@@ -9,8 +9,6 @@ interface SlotItem {
   nameTag?: string;
   lore?: string[];
   enchantments?: Record<string, number>;
-  keepOnDeath?: boolean;
-  lockMode?: string;
   customMetadata?: string;
   potionEffectType?: string;
 }
@@ -128,8 +126,6 @@ export default function App() {
   const [slotEnchants, setSlotEnchants] = useState<Record<string, number>>({});
   const [selectedEnchant, setSelectedEnchant] = useState('sharpness');
   const [enchantLevel, setEnchantLevel] = useState(1);
-  const [slotKeepOnDeath, setSlotKeepOnDeath] = useState(false);
-  const [slotLockMode, setSlotLockMode] = useState('none');
   const [slotMetadata, setSlotMetadata] = useState('');
   const [slotPotionEffectType, setSlotPotionEffectType] = useState('');
 
@@ -1168,8 +1164,6 @@ export default function App() {
         setSlotNameTag(item.nameTag || '');
         setSlotLore(item.lore || []);
         setSlotEnchants(item.enchantments || {});
-        setSlotKeepOnDeath(item.keepOnDeath || false);
-        setSlotLockMode(item.lockMode || 'none');
         setSlotMetadata(item.customMetadata || '');
         setSlotPotionEffectType(item.potionEffectType || '');
       } else {
@@ -1179,8 +1173,6 @@ export default function App() {
         setSlotNameTag('');
         setSlotLore([]);
         setSlotEnchants({});
-        setSlotKeepOnDeath(false);
-        setSlotLockMode('none');
         setSlotMetadata('');
         setSlotPotionEffectType('');
       }
@@ -1256,6 +1248,17 @@ export default function App() {
   // Apply slot modifications to state
   const saveSlotItem = () => {
     if (selectedSlot === null) return;
+    if (slotMetadata.trim()) {
+      try {
+        const parsed = JSON.parse(slotMetadata);
+        if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object') {
+          throw new Error('not an object');
+        }
+      } catch {
+        showNotification('error', 'Custom item tag data must be a valid JSON object.');
+        return;
+      }
+    }
     
     const updated: SlotItem = {
       slot: selectedSlot,
@@ -1264,8 +1267,6 @@ export default function App() {
       nameTag: slotNameTag.trim() || undefined,
       lore: slotLore.length > 0 ? slotLore : undefined,
       enchantments: Object.keys(slotEnchants).length > 0 ? slotEnchants : undefined,
-      keepOnDeath: slotKeepOnDeath || undefined,
-      lockMode: slotLockMode !== 'none' ? slotLockMode : undefined,
       customMetadata: slotMetadata.trim() || undefined,
       potionEffectType: slotPotionEffectType.trim() || undefined
     };
@@ -1473,6 +1474,10 @@ export default function App() {
       showNotification('error', 'Please enter a player name.');
       return;
     }
+    if (deliveryMethod === 'Schedule' && !scheduledTime) {
+      showNotification('error', 'Please choose a delivery timestamp.');
+      return;
+    }
 
     const slots = shulkerContents.filter((slot): slot is SlotItem => slot !== null);
 
@@ -1490,10 +1495,10 @@ export default function App() {
         method: 'POST',
         body: JSON.stringify(payload)
       });
-      if (res.status === 'dispatched') {
-        showNotification('success', `Delivery job dispatched to online player: ${targetPlayer}`);
-      } else if (res.status === 'queued_offline') {
-        showNotification('success', `Player offline. Delivery queued for when ${targetPlayer} logs in.`);
+      if (res.status === 'queued') {
+        showNotification('success', `Delivery queued for native processing: ${targetPlayer}`);
+      } else if (res.status === 'queued_join') {
+        showNotification('success', `Delivery queued for ${targetPlayer}'s next join.`);
       } else if (res.status === 'scheduled') {
         showNotification('success', `Delivery scheduled successfully.`);
       }
@@ -1717,7 +1722,7 @@ export default function App() {
               </div>
             )}
             <div>Shulker Studios Console</div>
-            <div style={{ marginTop: '4px', opacity: 0.6 }}>v0.1.0 (Bedrock Addon)</div>
+            <div style={{ marginTop: '4px', opacity: 0.6 }}>v0.2.0 (BlockData API)</div>
           </div>
         </aside>
 
@@ -1974,35 +1979,8 @@ export default function App() {
                         </div>
                       </div>
 
-                      {/* Script API Metadata Controls */}
-                      <div className="form-row">
-                        <div className="form-group">
-                          <label htmlFor="slot_lock_mode">Lock Mode</label>
-                          <select
-                            id="slot_lock_mode"
-                            className="input-control"
-                            value={slotLockMode}
-                            onChange={e => setSlotLockMode(e.target.value)}
-                          >
-                            <option value="none">None</option>
-                            <option value="lock_in_slot">Lock in Slot</option>
-                            <option value="lock_in_inventory">Lock in Inventory</option>
-                          </select>
-                        </div>
-                        <div className="form-group" style={{ flexDirection: 'row', alignItems: 'center', gap: '8px', marginTop: '24px' }}>
-                          <input
-                            id="slot_keep_on_death"
-                            type="checkbox"
-                            style={{ width: '18px', height: '18px', cursor: 'pointer' }}
-                            checked={slotKeepOnDeath}
-                            onChange={e => setSlotKeepOnDeath(e.target.checked)}
-                          />
-                          <label htmlFor="slot_keep_on_death" style={{ cursor: 'pointer' }}>Keep on Death</label>
-                        </div>
-                      </div>
-
                       <div className="form-group">
-                        <label htmlFor="slot_custom_metadata">Custom Item Tag Data (JSON string)</label>
+                        <label htmlFor="slot_custom_metadata">Custom Item Tag Data (JSON object)</label>
                         <input
                           id="slot_custom_metadata"
                           type="text"

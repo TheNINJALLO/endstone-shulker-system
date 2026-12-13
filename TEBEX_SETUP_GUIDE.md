@@ -155,7 +155,7 @@ Once you have configured the commands in Tebex:
 2. The Tebex built-in API poller will pick up the payment within 120 seconds.
 3. If you are online:
    - The plugin immediately prints a server notification.
-   - For shulker deliveries, a segmented hex payload will fire, spawn a temporary shulker near you, and collect it instantly.
+   - For shulker deliveries, BlockData will fill and verify a temporary native shulker near you, then collect the resulting item.
    - Scoreboard coins or custom tags will be added immediately.
    - Any generated warp codes will be output directly in your game chat and posted to your configured Discord webhook.
 4. If you are offline:

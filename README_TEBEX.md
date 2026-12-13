@@ -17,7 +17,8 @@ sequenceDiagram
     participant Tebex as Tebex Creator Panel
     participant Console as Server Console (Endstone)
     participant DB as SQLite Database
-    participant Game as Minecraft Script API (main.ts)
+    participant BlockData as Native BlockData Service
+    participant Game as Minecraft World / Inventory
     participant Discord as Discord Webhook
 
     Player->>Tebex: Checkout / Complete Purchase
@@ -30,11 +31,11 @@ sequenceDiagram
         Console->>Console: Generate Warp Code (if applicable)
         Console->>Discord: (Optional) Post Warp Code to Discord Webhook via warp-codes
         Console->>Console: Add Scoreboard Coins (if applicable)
-        Console->>Console: Segment & Hex-encode Shulker box slots data
-        Console->>Game: Dispatch scriptevent chunks (shulker_studio:deliver_chunk)
-        Note over Game: Reassemble hex-chunks
-        Note over Game: Place temp shulker block -> Fill slots -> Break block -> Spawn/Deliver item
-        Game->>Console: Confirm delivery callback (shulker_studio:confirm)
+        Console->>DB: Atomically claim delivery (Status: PROCESSING)
+        Console->>Game: Place temporary shulker in verified air
+        Console->>BlockData: Apply all 27 slots as canonical item NBT
+        Console->>BlockData: Capture again and verify inventory
+        Console->>Game: Break block natively and deliver filled item
         Console->>DB: Update delivery status to DELIVERED
     else Player is Offline
         Console->>DB: Create delivery record (Status: PENDING)
@@ -45,9 +46,10 @@ sequenceDiagram
         Player->>Console: Player logs into server
         Note over Console: Join Event Listener triggers
         Console->>DB: Retrieve pending delivery jobs for player
-        Console->>Game: Dispatch scriptevent chunks (shulker_studio:deliver_chunk)
-        Note over Game: Process delivery & break block
-        Game->>Console: Confirm delivery callback (shulker_studio:confirm)
+        Console->>DB: Atomically claim delivery (Status: PROCESSING)
+        Console->>Game: Place temporary shulker in verified air
+        Console->>BlockData: Apply and verify all slots
+        Console->>Game: Break block natively and deliver filled item
         Console->>DB: Update delivery status to DELIVERED
     end
 ```
@@ -64,25 +66,19 @@ To prevent players or operator-level staff from cheating the store, the `/shulke
 
 ---
 
-## 3. Minecraft Bedrock Script API Communication
+## 3. Native BlockData Delivery
 
-Minecraft Bedrock Script API `scriptevent` command calls have a strict length limit of **2048 characters**. To deliver complex shulker inventories (which can contain 27 slots of enchanted books, name tags, lore, and custom metadata), our system utilizes a **Hex-chunked Segmented Delivery Protocol**:
+Shulker Studios no longer installs a behavior pack or sends Script Events. Delivery remains entirely on Endstone's primary thread and uses the `endstone:blockdata:v2` native service:
 
-1. **Serialization**: The Python backend JSON-serializes the shulker slots payload.
-2. **Chunking**: The JSON string is divided into segments of 900 characters each.
-3. **Hex Encoding**: Each segment is converted to its hex-string representation to prevent escape characters, quotes, or brackets from breaking the Minecraft command parser.
-4. **Command Dispatch**: The backend executes multiple `scriptevent` commands in the format:
-   `scriptevent shulker_studio:deliver_chunk <job_id>_<index>_<total>_<hex_data>`
-5. **Reassembly**: The TypeScript Script Addon (`main.ts`) listens to `shulker_studio:deliver_chunk`, collects the segments, validates that all parts have arrived, decodes the hex strings back to UTF-8, parses the JSON payload, and begins the in-game delivery.
-6. **Container Populating Fallback**: Because Minecraft Bedrock does not support modifying container items directly in a player's inventory, the script employs a safe **Place-and-Break** mechanism:
-   - Finds a safe temporary air block coordinates near the player.
-   - Saves the original block permutation.
-   - Temporarily places a shulker block.
-   - Fills its inventory with the items, enchantments, and lore.
-   - Runs `/setblock <x> <y> <z> air destroy` to break it, causing it to drop as a filled item entity.
-   - Instantly intercepts and picks up the dropped item entity, transferring it to the player's inventory.
-   - Restores the original block at that location.
-   - Sends confirmation via `scriptevent shulker_studio:confirm`.
+1. **Validation**: Slot indexes, item identifiers, counts, enchantments, potion data, and custom item-tag JSON are validated before the world is changed.
+2. **Atomic claim**: SQLite moves the job from `PENDING` or `SCHEDULED` to `PROCESSING`, preventing timer and join handlers from delivering the same row twice.
+3. **Safe placement**: The plugin selects a known air block near the online player and places the requested shulker type there.
+4. **Native authoring**: BlockData captures the live 27-slot container, applies canonical item NBT with `fail_if_changed`, and clears every unused slot.
+5. **Read-after-write verification**: A fresh capture must match the requested item IDs, counts, tags, enchantments, and potion data before delivery continues.
+6. **Native item creation**: The verified block is destroyed with `setblock ... air destroy`. The plugin identifies that new shulker item actor and either inserts it into the player's inventory or moves it to the player's feet.
+7. **Final status**: Only a verified and collected native item changes the database row to `DELIVERED`; pre-drop errors become `FAILED`, and interrupted in-progress jobs are re-queued on restart.
+
+This place-and-break step is intentional: BlockData safely edits the live block container, while storage-item replacement inside player inventory is not used for filled shulkers.
 
 ---
 
@@ -97,8 +93,8 @@ Stores each Tebex package delivery job status.
 - `template_name` (TEXT): Audit reference name of the kit.
 - `shulker_type` (TEXT): The item type identifier (e.g., `minecraft:purple_shulker_box`).
 - `slots_data` (TEXT): JSON-serialized array of slots containing item IDs, amounts, custom names, lore, and enchantments.
-- `status` (TEXT): `PENDING` (offline/waiting), `DELIVERED` (confirmed by script), `FAILED`, or `SCHEDULED`.
-- `error_message` (TEXT): Populated if script delivery fails.
+- `status` (TEXT): `PENDING` (offline/waiting), `PROCESSING`, `DELIVERED`, `FAILED`, or `SCHEDULED`.
+- `error_message` (TEXT): Populated if validation or native delivery fails.
 - `delivery_method` (TEXT): E.g., `Give`, `Join`, `Feet`.
 - `scheduled_time` (TIMESTAMP): Date/time scheduled for delivery.
 - `created_at` (TIMESTAMP): Date of purchase.
@@ -107,7 +103,7 @@ Stores each Tebex package delivery job status.
 ### `audit_logs`
 Stores all staff actions and Tebex delivery logs.
 - `id` (INTEGER, Primary Key): Unique log ID.
-- `username` (TEXT): User executing the action (e.g., `admin` or `SYSTEM_SCRIPT_API`).
+- `username` (TEXT): User executing the action (e.g., `admin` or `SYSTEM_BLOCKDATA_API`).
 - `action` (TEXT): Description of action (e.g., `Login`, `Confirm Delivery`).
 - `details` (TEXT): Parameters or message results.
 - `timestamp` (TIMESTAMP): Log date.
@@ -238,4 +234,3 @@ Staff with `Owner` or `Admin` permissions can inspect Tebex packages visually in
    - Tooltips displaying the item's name, type ID, lore, and enchantments.
    - Box Selector allowing you to flip through individual shulker boxes for multi-box kits (e.g., viewing each of the 50 custom shulkers in the Cracked God Pack).
    - Sidebar showing scoreboard coins and player tags applied upon fulfillment.
-

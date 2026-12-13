@@ -61,7 +61,7 @@ class RegistryItemAddSchema(BaseModel):
     potionEffectType: Optional[str] = None
 
 def create_app(db: DatabaseManager, plugin_ref, dashboard_dir: Path):
-    app = FastAPI(title="The Kingdom Shulker Studio API", version="0.1.0")
+    app = FastAPI(title="The Kingdom Shulker Studio API", version="0.2.2")
 
     app.add_middleware(
         CORSMiddleware,
@@ -156,20 +156,11 @@ def create_app(db: DatabaseManager, plugin_ref, dashboard_dir: Path):
     # --- Player Discovery ---
     @app.get("/api/players")
     def get_online_players(current_user = Depends(require_role(["Owner", "Admin", "Moderator", "Viewer"]))):
-        # Queries Minecraft online players dynamically
-        players = []
         try:
-            for p in plugin_ref.server.online_players:
-                players.append({
-                    "name": p.name,
-                    "uuid": str(p.unique_id),
-                    "xuid": p.xuid,
-                    "address": str(p.address) if hasattr(p, "address") else "",
-                    "isOp": p.is_op
-                })
+            return plugin_ref.get_online_player_snapshot()
         except Exception as e:
             print(f"Error querying online players: {e}")
-        return players
+            return []
 
     # --- Templates Management ---
     @app.get("/api/templates")
@@ -205,6 +196,10 @@ def create_app(db: DatabaseManager, plugin_ref, dashboard_dir: Path):
     # --- Delivery Triggering & Logging ---
     @app.post("/api/deliver")
     def deliver_shulker(payload: DeliverRequest, current_user = Depends(require_role(["Owner", "Admin", "Moderator"]))):
+        if payload.method not in {"Give", "Feet", "Join", "Schedule"}:
+            raise HTTPException(status_code=400, detail="Invalid delivery method")
+        if payload.method == "Schedule" and not payload.scheduled_time:
+            raise HTTPException(status_code=400, detail="A scheduled delivery requires a timestamp")
         slots_dict = [s.model_dump() for s in payload.slots]
         
         # 1. Register in SQLite database
@@ -223,16 +218,14 @@ def create_app(db: DatabaseManager, plugin_ref, dashboard_dir: Path):
             f"Created delivery {delivery_id} for {payload.player_name} (Method: {payload.method})"
         )
 
-        # 2. Check scheduled or immediate
+        # BlockData and all Endstone objects are main-thread only. The web
+        # worker queues the job; the plugin resolves online state and claims
+        # the database row on the next server tick.
         if payload.method == "Schedule" and payload.scheduled_time:
             return {"status": "scheduled", "delivery_id": delivery_id}
 
-        # 3. For immediate deliveries:
-        # Check if the player is online
-        player = plugin_ref.server.get_player(payload.player_name)
-        if not player:
-            db.update_delivery_status(delivery_id, "PENDING", "Player is offline. Queued for join.")
-            return {"status": "queued_offline", "delivery_id": delivery_id}
+        if payload.method == "Join":
+            return {"status": "queued_join", "delivery_id": delivery_id}
 
         # Schedule the dispatch to run synchronously on the server thread to prevent threading issues
         def run_on_main():
@@ -250,7 +243,7 @@ def create_app(db: DatabaseManager, plugin_ref, dashboard_dir: Path):
 
         plugin_ref.server.scheduler.run_task(plugin_ref, run_on_main)
         
-        return {"status": "dispatched", "delivery_id": delivery_id}
+        return {"status": "queued", "delivery_id": delivery_id}
 
     @app.get("/api/logs")
     def get_logs(limit: int = 100, current_user = Depends(require_role(["Owner", "Admin", "Moderator", "Viewer"]))):
