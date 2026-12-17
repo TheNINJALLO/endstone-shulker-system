@@ -1,4 +1,4 @@
-> Compatibility build **0.2.2** targets **Endstone 0.11.17 / BDS 1.26.70.3**, protocol **2259**. Use the matching **BlockData 0.6.11**, **Enchantment 1.1.9** and **WorldChunks 0.3.6** bundles where applicable. API level remains **0.11**. Preserve configuration and player data; historical validation below refers to its original builds.
+> Compatibility build **0.2.3** targets **Endstone 0.11.18 / BDS 1.26.71.1**, protocol **2259**, API level **0.11**. Use **BlockData 0.6.12** on Linux x86-64 with CPython **3.14** for the required native integration. Preserve configuration and player data. Earlier validation records apply to their original builds.
 
 <!-- endstone-professional-header:start -->
 <p align="center">
@@ -11,9 +11,9 @@
 </p>
 
 <p align="center">
-  <img alt="Endstone 0.11.17" src="https://img.shields.io/badge/Endstone-0.11.17-52b7a8?style=flat-square">
+  <img alt="Endstone 0.11.18" src="https://img.shields.io/badge/Endstone-0.11.18-52b7a8?style=flat-square">
   <img alt="API 0.11" src="https://img.shields.io/badge/API-0.11-63b8ff?style=flat-square">
-  <img alt="BDS 1.26.65.1" src="https://img.shields.io/badge/BDS-1.26.65.1-8b7dff?style=flat-square">
+  <img alt="BDS 1.26.71.1" src="https://img.shields.io/badge/BDS-1.26.71.1-8b7dff?style=flat-square">
   <img alt="Python >=3.11" src="https://img.shields.io/badge/Python-%3E=3.11-3776AB?style=flat-square&amp;logo=python&amp;logoColor=white">
 </p>
 
@@ -31,7 +31,7 @@
 
 ## Overview
 
-Shulker Studios management platform. This release is aligned with Endstone 0.11.14 and Minecraft Bedrock Dedicated Server 1.26.52.3, and is distributed as a Python wheel for direct installation in an Endstone server.
+Shulker Studios management platform. This release is aligned with Endstone 0.11.18 and Minecraft Bedrock Dedicated Server 1.26.71.1, and is distributed as a Python wheel for direct installation in an Endstone server.
 
 ## What it does
 
@@ -42,7 +42,7 @@ Shulker Studios management platform. This release is aligned with Endstone 0.11.
 
 ## How to use
 
-1. Install a BlockData build that matches Endstone `0.11.14` and BDS `1.26.52.3`, then install Shulker Studios and restart the server.
+1. Install a BlockData build that matches Endstone `0.11.18` and BDS `1.26.71.1`, then install Shulker Studios and restart the server.
 2. Store the Tebex secret only in the local runtime configuration and restrict dashboard port `9020` (or your configured port) at the firewall/reverse proxy.
 3. Use the dashboard to scan content and test a delivery with a staging package.
 4. Configure Tebex to execute `/shulkertebex <player> <package_name>` through the server console only.
@@ -57,25 +57,25 @@ Shulker Studios management platform. This release is aligned with Endstone 0.11.
 
 | Component | Supported version |
 |---|---|
-| Endstone | `0.11.14` |
+| Endstone | `0.11.18` |
 | Endstone API | `0.11` |
-| Bedrock Dedicated Server | `1.26.52.3` |
+| Bedrock Dedicated Server | `1.26.71.1` |
 | Python | `>=3.11` |
 | BlockData | Exact adapter with `block_entity_nbt`, `item_user_nbt`, and `inventory` capabilities |
-| Plugin release | `v0.2.0` |
+| Plugin release | `v0.2.3` |
 
 ## Install
 
 Install the matching [BlockData API](https://github.com/TheNINJALLO/endstone-blockdata-api) wheel first. Then download the Shulker Studios wheel:
 
 ```bash
-gh release download v0.2.0 --repo TheNINJALLO/endstone-shulker-system --pattern "*.whl"
+gh release download v0.2.3 --repo TheNINJALLO/endstone-shulker-system --pattern "*.whl"
 ```
 
 Copy both wheels into the server's `plugins/` directory, remove older wheels for either plugin, and restart Endstone. Shulker Studios declares `blockdata_api` as a hard dependency and will not enable before it.
 
 > [!IMPORTANT]
-> Use Endstone `0.11.14` with BDS `1.26.52.3`. Back up worlds and plugin data before upgrading a production server.
+> Use Endstone `0.11.18` with BDS `1.26.71.1`. Back up worlds and plugin data before upgrading a production server.
 
 ## Configuration and secrets
 

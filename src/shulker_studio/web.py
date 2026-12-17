@@ -61,7 +61,7 @@ class RegistryItemAddSchema(BaseModel):
     potionEffectType: Optional[str] = None
 
 def create_app(db: DatabaseManager, plugin_ref, dashboard_dir: Path):
-    app = FastAPI(title="The Kingdom Shulker Studio API", version="0.2.2")
+    app = FastAPI(title="The Kingdom Shulker Studio API", version="0.2.3")
 
     app.add_middleware(
         CORSMiddleware,
